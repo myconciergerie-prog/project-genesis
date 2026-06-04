@@ -1,143 +1,105 @@
 <!-- SPDX-License-Identifier: MIT -->
 ---
 name: Phase 5.5.3 empty repo creation walkthrough
-description: Create the empty target GitHub repo via web UI paste-back — fine-grained PATs cannot create user-owned repos via API, a hard lesson from Aurum v0_init and project-genesis v1 bootstrap — with every form field value in its own isolated fenced code block and in the actual UI field order
+description: Create the empty target Forgejo repo via `tea repos create` (an account-level write:repository token CAN create repos, unlike GitHub fine-grained PATs) with a web-UI paste-back fallback, then bind the git remote to the Forgejo SSH alias on port 222
 type: template
 stage: 5.5.3
-expires_at: 2026-05-14
+expires_at: 2026-09-04
 ---
 
-# Phase 5.5.3 — Empty repo creation
+# Phase 5.5.3 — Empty repo creation (Forgejo)
 
-Fine-grained PATs **cannot create user-owned repos via API**. The `gh repo create` CLI command silently fails with `HTTP 404 Not Found` or `HTTP 422 Unprocessable Entity` depending on the version. The only reliable method for Genesis-downstream projects is paste-back through the web UI.
+Unlike GitHub fine-grained PATs (which **cannot** create user-owned repos via API, forcing web paste-back), a Forgejo **account-level token with `write:repository` CAN create a repo**. So the primary path is the CLI — `tea repos create` — and the web-UI paste-back is the documented fallback for environments without `tea`.
 
-This was learned the hard way during Aurum v0_init (2026-04-14) and re-confirmed during project-genesis v1 bootstrap (2026-04-14). It is baked in as a v1 invariant and is not revisited in this skill.
+(Forgejo *repo-specific* tokens still cannot create repos — that is why Step 5.5.2 captures an **account-level** `write:repository` token.)
 
-**Form snapshot date**: 2026-04-15 — re-verify when GitHub updates the form layout. See `expires_at` in the frontmatter.
+**Form snapshot date**: 2026-06-04 — re-verify the web fallback when Forgejo updates the create-repo form. See `expires_at` in the frontmatter.
 
 ## Template variables
 
 - `{{PROJECT_SLUG}}` — from the consent card
-- `{{GITHUB_OWNER}}` — from the consent card
+- `{{FORGEJO_OWNER}}` — from the consent card (org or user)
+- `{{FORGEJO_USER}}` — the token/login user
 - `{{REPO}}` — from the consent card (usually matches `{{PROJECT_SLUG}}`)
 - `{{VISIBILITY}}` — `private` or `public` from the consent card
+- `{{HOST_ALIAS}}` — `forgejo-{{PROJECT_SLUG}}`
 
-## Step 1 — Open the form
+## Step 1 (primary) — Create via `tea`
+
+```bash
+tea repos create --login {{FORGEJO_USER}} --name {{REPO}} --owner {{FORGEJO_OWNER}} \
+  --private={{VISIBILITY == private}} --init=false
+```
+
+Notes:
+
+- `--owner {{FORGEJO_OWNER}}` — creates under the org/user from the consent card. The token user must have create rights there (org membership). A `403` means the user lacks create-rights in that org — surface that, do not widen the token.
+- `--private=true` for the Genesis default (`private`); `--private=false` for `public`.
+- `--init=false` — **empty repo, no auto README/LICENSE/.gitignore.** Phase 4 already wrote `README.md`, `CHANGELOG.md`, `.gitignore`; an auto-init would conflict with the first push at Phase 6 (`! [rejected] main -> main`).
+
+If `tea` is absent, use the **fallback** below; otherwise skip to Step 3.
+
+## Step 1bis (fallback) — Create via web UI
 
 **URL to open** *(paste exactly the content of the code block below, nothing else):*
 
 ```
-https://github.com/new
+https://git.myconciergerie.fr/repo/create
 ```
 
-Open in the Chrome profile chosen in the consent card. If the user is not signed into `{{GITHUB_OWNER}}` in that profile, the form's Owner dropdown will not list the target — stop and surface a recovery card asking the user to sign in additively (never `sign out` — see additive auth rule in Layer 0).
+Open in the Chrome profile chosen in the consent card. Fill, each value in its own block:
 
-## Step 2 — Fill the form top-to-bottom
-
-The GitHub repo creation form has these fields in this order. Each paste value gets its own fenced code block — never inside a table cell.
-
-### Owner (dropdown)
-
-GitHub label: **Owner**
-
-Click the dropdown and select:
-
-**Value to select** *(exact string shown in the dropdown):*
+**Owner** *(select in the dropdown):*
 
 ```
-{{GITHUB_OWNER}}
+{{FORGEJO_OWNER}}
 ```
 
-**Do not leave the default.** Default is usually the signed-in user's personal account, which may be wrong for org-owned repos. If the dropdown does not contain `{{GITHUB_OWNER}}`, the user is not signed into that account in the current Chrome profile — stop.
-
-### Repository name
-
-GitHub label: **Repository name**
-
-**Value to paste** *(paste exactly the content of the code block below, nothing else):*
+**Repository name** *(paste, nothing else):*
 
 ```
 {{REPO}}
 ```
 
-A green checkmark should appear next to the field ("is available"). If GitHub shows a red X and "already exists", surface a recovery card:
+**Visibility:** check **Private** for the Genesis default (`{{VISIBILITY}}`).
 
-- Use the existing repo as-is (skip the create step, go straight to Step 5.5.4).
-- Pick a new repo name and re-run the consent card.
+**Initialize repository:** leave **every** init option UNCHECKED (no README, no .gitignore, no LICENSE). Empty means empty — Phase 4 already wrote those files locally.
 
-### Description
+Click **Create Repository**, then report `done`.
 
-GitHub label: **Description (optional)**
-
-**Value to paste** *(paste exactly the content of the code block below, nothing else):*
-
-```
-Bootstrap target repo for {{GITHUB_OWNER}}/{{REPO}} — created by the Project Genesis Phase 5.5 Auth Pre-flight skill
-```
-
-This description is intentionally English-only and terse. A better description lives in the bilingual README that Phase 5 writes; this field is just a placeholder so the repo isn't blank on the GitHub About panel before the first push.
-
-The description **must** go in its own code block. Learning 1 of `v1_phase_5_5_auth_preflight_learnings.md` was that a garbled table-cell paste is the single most expensive mistake in this phase.
-
-### Visibility
-
-GitHub label: **Public / Private** radio group
-
-Click:
-
-**Option to select** *(exact label on the form):*
-
-```
-{{VISIBILITY}}
-```
-
-Default for Genesis downstream is `Private` — locks down the blast radius until the project is ready. Flip to `Public` via the Settings tab later, once the README is polished.
-
-### "Initialize this repository with" section
-
-**Leave every box UNCHECKED.** Specifically:
-
-- **Add a README file** — UNCHECK (the bilingual README will be written by Phase 5; a default README would conflict)
-- **Add .gitignore** — UNCHECK (Phase 5 writes the .gitignore; GitHub's defaults don't know about `.env.local`)
-- **Choose a license** — UNCHECK (Phase 5 writes `LICENSE` with the exact SPDX header; GitHub's license picker adds a file the skill doesn't expect)
-
-The first push from Phase 5 will fail with `! [rejected] main -> main (fetch first)` if the repo is not empty. Empty means empty.
-
-### Create the repo
-
-Click **Create repository**. GitHub takes 1-2 seconds and redirects to the new repo's empty-state page, which shows three suggested setup blocks (we use none of them — Phase 5 writes the repo files locally and pushes).
-
-Report `done` or `created` back to the skill.
-
-## Step 3 — Verify the repo exists via API
-
-Run the canonical repo existence probe:
+## Step 2 — (curl fallback for repo create, no tea + no browser)
 
 ```bash
-GH_TOKEN="$(grep '^GH_TOKEN=' .env.local | cut -d= -f2-)" gh api repos/{{GITHUB_OWNER}}/{{REPO}} --jq .full_name
+TOKEN="$(grep '^FORGEJO_TOKEN=' .env.local | cut -d= -f2-)"
+curl -sf -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+  "https://git.myconciergerie.fr/api/v1/orgs/{{FORGEJO_OWNER}}/repos" \
+  -d '{"name":"{{REPO}}","private":true,"auto_init":false}'
+# For a USER-owned repo (owner == token user), use /api/v1/user/repos instead.
 ```
 
-Expected output (a single line):
+## Step 3 — Verify the repo exists
 
+```bash
+# tea
+tea --login {{FORGEJO_USER}} api /repos/{{FORGEJO_OWNER}}/{{REPO}} | grep -o '"full_name":"[^"]*"'
+# curl fallback
+curl -sf -H "Authorization: token $(grep '^FORGEJO_TOKEN=' .env.local | cut -d= -f2-)" \
+  "https://git.myconciergerie.fr/api/v1/repos/{{FORGEJO_OWNER}}/{{REPO}}" | grep -o '"full_name":"[^"]*"'
 ```
-{{GITHUB_OWNER}}/{{REPO}}
-```
 
-If `HTTP 404`, the repo was not created (user navigated away before clicking), the name is wrong, or the PAT lacks Contents: Read. Recovery: re-open the form and re-create.
+Expected: `"full_name":"{{FORGEJO_OWNER}}/{{REPO}}"`.
 
-If `HTTP 403 Resource not accessible by personal access token`, the PAT lacks Contents: Read OR `Administration: Read and write`. Recovery: re-create the PAT with the full canonical scope list per `pat-walkthrough.md`.
-
-This verification is a subset of the full three-probe test (Step 5.5.4) — it runs here because a missing repo blocks every downstream action.
+If `404`, the repo was not created (or the owner string is wrong). If `403`, the token lacks `write:repository` or the user lacks org create-rights. Recovery per the matching message above.
 
 ## Step 4 — Configure git remote in the worktree
 
 From the Genesis worktree root:
 
 ```bash
-git remote set-url origin git@github.com-{{PROJECT_SLUG}}:{{GITHUB_OWNER}}/{{REPO}}.git
+git remote set-url origin ssh://git@git.myconciergerie.fr:222/{{FORGEJO_OWNER}}/{{REPO}}.git
 ```
 
-Note the host is `github.com-{{PROJECT_SLUG}}` (the alias from Step 5.5.1), not `github.com`. This binding is what gives each project its own SSH identity.
+Note the `ssh://…:222/` form (the SSH port lives in the URL for Forgejo), and the host is the canonical Forgejo host. If you prefer the alias form, `git@{{HOST_ALIAS}}:{{FORGEJO_OWNER}}/{{REPO}}.git` also works because the alias already encodes HostName + Port 222 — but the explicit `ssh://…:222/` form matches `new-pc-bootstrap.md` and is unambiguous.
 
 Verify:
 
@@ -145,25 +107,25 @@ Verify:
 git remote -v
 ```
 
-Expected output (both origin lines end with the alias URL — NOT a plain `github.com:` URL):
+Expected (both lines point at the Forgejo host on port 222 — NOT github.com):
 
 ```
-origin  git@github.com-{{PROJECT_SLUG}}:{{GITHUB_OWNER}}/{{REPO}}.git (fetch)
-origin  git@github.com-{{PROJECT_SLUG}}:{{GITHUB_OWNER}}/{{REPO}}.git (push)
+origin  ssh://git@git.myconciergerie.fr:222/{{FORGEJO_OWNER}}/{{REPO}}.git (fetch)
+origin  ssh://git@git.myconciergerie.fr:222/{{FORGEJO_OWNER}}/{{REPO}}.git (push)
 ```
 
-If either line shows `github.com:` without the alias, re-run the `git remote set-url` command. Wrong-alias remotes are the most common source of "permission denied" failures at Phase 5's first push.
+If either line shows `github.com`, re-run the `git remote set-url` command. Wrong-host remotes are the most common source of "permission denied" at Phase 6's first push.
 
 ## Exit condition
 
-- Target repo exists at `{{GITHUB_OWNER}}/{{REPO}}`.
-- `gh api repos/{{GITHUB_OWNER}}/{{REPO}}` returns 200 with `full_name = "{{GITHUB_OWNER}}/{{REPO}}"`.
-- Git remote origin is bound to `github.com-{{PROJECT_SLUG}}` alias.
+- Target repo exists at `{{FORGEJO_OWNER}}/{{REPO}}` on `git.myconciergerie.fr`.
+- The repo-existence probe returns `full_name = "{{FORGEJO_OWNER}}/{{REPO}}"`.
+- Git remote origin is bound to the Forgejo host on port 222.
 - Control passes to `three-probe-test.md` for Step 5.5.4.
 
 ## Anti-Frankenstein
 
-- Do not try to `gh repo create` as a shortcut. It does not work for fine-grained PATs on user-owned repos. Period.
-- Do not check "Initialize with README". The empty state is a contract with Phase 5.
-- Do not paste the description inside a table cell or a sentence — isolated code block only.
-- Do not create the repo before the PAT is verified — a broken PAT plus a created repo is a worse state than no repo at all.
+- Do not `--init` / check "Initialize repository". The empty state is a contract with Phase 6.
+- Do not create the repo before the token is verified (Step 5.5.2 sanity) — a broken token plus a created repo is a worse state than no repo.
+- Do not fall back to creating the repo on GitHub. Forgejo is canonical; GitHub is only the opt-in mirror at Step 5.5.6.
+- Do not paste form values inside a table cell or sentence — isolated code block only.

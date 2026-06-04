@@ -104,10 +104,37 @@ items:
     user_action_required: admin_password
     core: true
 
+  - key: TEA
+    layer: 3
+    label: tea (Forgejo/Gitea CLI)
+    rationale: >
+      Primary git-forge client for Genesis Phase 5.5 — Genesis is Forgejo-canonical
+      (Trinity SoT, migration-VPS-OVH ADR-010 D1). `tea` creates the repo, manages
+      the PR lifecycle, and (via `tea api`) covers anything not wrapped. SOTA June
+      2026: v0.14.x, actively maintained. See research cache
+      2026-06-04_forgejo_programmatic_client_tea_vs_api.md.
+    probe_key: TEA
+    install_commands:
+      # No reliable winget/apt package id verified as of 2026-06-04 — per Layer 0
+      # registry-probe-before-pin, use paste-back to the official releases page.
+      # Common routes: brew `gitea/tap/tea`, scoop, `go install code.gitea.io/tea@latest`,
+      # or a static binary from the releases page.
+      windows: "PASTE_BACK_URL=https://gitea.com/gitea/tea/releases"
+      macos:   "PASTE_BACK_URL=https://gitea.com/gitea/tea/releases"
+      linux:   "PASTE_BACK_URL=https://gitea.com/gitea/tea/releases"
+    user_action_required: none
+    core: true
+    note: >
+      tea is the primary path; a curl + Forgejo REST API fallback is documented in
+      the Phase 5.5 sub-files for environments where tea cannot be installed.
+
   - key: GH_CLI
     layer: 3
     label: GitHub CLI
-    rationale: Used by Genesis for repo creation API calls and PR / merge operations via GH_TOKEN env.
+    rationale: >
+      Optional — only needed for the GitHub push-mirror (Trinity leg c, opt-in at
+      Phase 5.5.6) when the operator chooses to create the mirror repo via `gh`
+      rather than web paste-back. NOT used for the canonical Forgejo remote.
     probe_key: GH_CLI
     install_commands:
       windows: "winget install -e --id GitHub.cli"
@@ -117,7 +144,7 @@ items:
         dnf:    "sudo dnf install -y gh"
         pacman: "sudo pacman -S --noconfirm github-cli"
     user_action_required: admin_password
-    core: true
+    core: false
 
   # -------- Layer 4 automation surface --------
   - key: CLAUDE_CODE_VSCODE_EXTENSION

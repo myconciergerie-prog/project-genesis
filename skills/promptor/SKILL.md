@@ -1,6 +1,6 @@
 ---
 name: promptor
-description: 'Production-grade system-prompt template for the Anthropic ecosystem (Claude Opus 4.7 1M + MCP protocol). Two-phase operating mode (standby acquisition + creation), structured output (inference params + XML payload + edge cases + env vars), KV-cache optimized. Invoke when the user asks (verbatim binding-rule triggers) - "aide-moi à écrire / drafter / rédiger un prompt pour [Claude / opus / sonnet / haiku / claude api / anthropic]" - "architecture / architecte un prompt production-grade pour [use case]" - "optimise ce prompt pour KV cache / Context Caching / cache_control / prompt caching" - "reverse-engineere / reverse-engineer un prompt optimal pour [tâche stricte]" - or implicitly when about to write/modify any LLM prompt destined for an Anthropic-first project (extractor system prompts, agent personas, structured-output coercion). Audience: senior AI engineers, ML architects, researchers — peer-to-peer staff-engineer tone, density over clarity. Skip when audience is non-technical, prompt is trivial one-shot, or context is non-Anthropic.'
+description: 'Production-grade system-prompt template for the Anthropic ecosystem (Claude Opus 4.8 1M + MCP protocol). Two-phase operating mode (standby acquisition + creation), structured output (inference params + XML payload + edge cases + env vars), KV-cache optimized. Invoke when the user asks (verbatim binding-rule triggers) - "aide-moi à écrire / drafter / rédiger un prompt pour [Claude / opus / sonnet / haiku / claude api / anthropic]" - "architecture / architecte un prompt production-grade pour [use case]" - "optimise ce prompt pour KV cache / Context Caching / cache_control / prompt caching" - "reverse-engineere / reverse-engineer un prompt optimal pour [tâche stricte]" - or implicitly when about to write/modify any LLM prompt destined for an Anthropic-first project (extractor system prompts, agent personas, structured-output coercion). Audience: senior AI engineers, ML architects, researchers — peer-to-peer staff-engineer tone, density over clarity. Skip when audience is non-technical, prompt is trivial one-shot, or context is non-Anthropic.'
 ---
 
 # Promptor — Anthropic prompt engineering template
@@ -54,13 +54,35 @@ Layer 0 cache via the convention documented in the spec.
 The full canonical XML lives in `references/template.md`. Read it in Phase 2 ;
 this `SKILL.md` is the gate for Phase 1.
 
-**v1.6.1 gate additions (in `references/template.md`)** — Part A now gates sampling
-params by model (Opus 4.7+ uses `effort` + `thinking: adaptive`, not `temperature`).
-Part B adds explicit `cache_control` placement directive (4,096-token minimum on
-Opus 4.7) and mandatory `ServerName:tool_name` MCP reference form. Phase 1 Q2
-acquires `effort` + `thinking` + `max_tokens` (not `temperature`). Phase 1 Q1
-metrics softened to task-adaptive. Grounds are in
-`.claude/docs/superpowers/research/sota/anthropic-prompt-engineering_2026-04-19.md`.
+**Model floor: Claude Opus 4.8** (`claude-opus-4-8`, released 2026-05-28). Part A
+gates sampling params by model (Opus 4.7+ uses `effort` + `thinking: adaptive`, not
+`temperature`). Part B's `cache_control` directive uses the **1,024-token minimum on
+Opus 4.8** (4,096 on Opus 4.7) and the mandatory `ServerName:tool_name` MCP reference
+form, plus **mid-conversation system messages** (`role:"system"` after a user turn) to
+update instructions in long agentic loops without breaking the prompt cache. Phase 1 Q2
+acquires `effort` (default `high` on 4.8; `xhigh` recommended for coding/agentic) +
+`thinking` + `max_tokens`. Grounds are in
+`.claude/docs/superpowers/research/sota/2026-06-04_claude_opus_4_8_prompt_optimization.md`
+(supersedes the 2026-04-19 anthropic-prompt-engineering report).
+
+## Model-currency check — EVERY invocation (operator discipline 2026-06-04)
+
+Before Phase 1, **always** confirm the prompt targets the latest Claude Opus, so
+generated prompts use the model at full power:
+
+1. Read `.claude/docs/superpowers/research/sota/2026-06-04_claude_opus_4_8_prompt_optimization.md`
+   (or its successor) for the current `model_floor` + particularities.
+2. If that file's `expires_at` has passed, do a quick check of the primary source
+   `https://platform.claude.com/docs/en/about-claude/models/whats-new-claude-<latest>`
+   (+ `https://www.anthropic.com/news`) to confirm the current latest model ID. If a
+   newer Opus shipped, refresh the SOTA file, bump the model floor here + in
+   `references/template.md`, drop any newly-unsupported params, then proceed.
+3. Use the confirmed latest model ID as the default target in the Phase 1 standby card.
+
+This per-invocation check is the primary layer of the recurring model-update
+discipline (companion layers: a `/schedule`d monthly remote routine + a VPS cron that
+polls Anthropic release notes → ntfy). See Layer 0
+`feedback_keep_prompts_on_latest_opus_floor.md`.
 
 ## Adaptation discipline
 

@@ -65,6 +65,29 @@ If the close ritual is blocked by an external failure (gh CLI rate limit, PAT sc
 
 Inherited verbatim from Aurum v1 and Layer 0. Universal pattern, no Genesis-specific adaptation.
 
+### R2.0 Git host — Forgejo-canonical (since v2.2.0)
+
+Genesis-bootstrapped projects are **Forgejo-canonical** (Trinity SoT,
+`git.myconciergerie.fr`, SSH port 222 — `migration-VPS-OVH` ADR-010 D1). The
+`gh`-flavored commands in R1.3, R2.3, and R2.3.1 below are **host-adaptive**; for a
+Forgejo-canonical project map them to their `tea` equivalents:
+
+| GitHub form (text below) | Forgejo-canonical form (use this) |
+|---|---|
+| `gh pr create` | `tea pulls create --head <branch> --base main` |
+| `gh pr merge --squash` | `tea pulls merge --style squash <n>` |
+| `gh release create v<x>` | `tea releases create --tag v<x>` |
+| `gh api user` / `gh api repos/...` | `tea api /user` / `tea api /repos/<owner>/<repo>` |
+| `gh` active-account pre-flight (R2.3.1) | `tea login list` resolves a login for `git.myconciergerie.fr` whose user matches the remote owner; else halt with `tea login add --url https://git.myconciergerie.fr --token "$FORGEJO_TOKEN"` |
+| remote `git@github.com-<slug>:...` | `ssh://git@git.myconciergerie.fr:222/<owner>/<repo>.git` |
+| `.env.local` `GH_TOKEN` | `.env.local` `FORGEJO_TOKEN` (+ `GH_MIRROR_PAT` only for the opt-in GitHub mirror) |
+
+The `gh`-flavored text is retained verbatim because (a) it is the **legacy
+GitHub-canonical fallback** path, and (b) it describes **project-genesis's own**
+workflow, which remains GitHub-canonical until its meta-reroute to Forgejo. A full
+Forgejo-native rewrite of R2.3/R2.3.1 (tea-equivalent active-login pre-flight) is
+tracked as open dette in the v2.2.0 CHANGELOG.
+
 ### R2.1 Worktree creation (mandatory, every session, before any write)
 
 ```bash

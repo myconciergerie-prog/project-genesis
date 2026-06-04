@@ -69,6 +69,7 @@ probe_cmd NODE     node
 probe_cmd NPM      npm
 probe_cmd GIT      git
 probe_cmd GH_CLI   gh
+probe_cmd TEA      tea     --version
 probe_cmd CODE     code    --version
 probe_cmd CLAUDE   claude  --version
 

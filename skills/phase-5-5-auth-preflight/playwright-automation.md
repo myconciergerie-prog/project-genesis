@@ -1,19 +1,19 @@
 <!-- SPDX-License-Identifier: MIT -->
 ---
-name: Phase 5.5 Playwright automation branch
-description: Optional branch that uses the Playwright MCP (installed at Phase -1 if the user opted in) to drive the GitHub SSH key add, PAT creation, and empty-repo creation forms programmatically, with a known-selector TTL and hard fall-back to paste-back on any mismatch
+name: Phase 5.5 Playwright automation branch (Forgejo)
+description: Optional branch that uses the Playwright MCP (installed at Phase -1 if the user opted in) to drive the Forgejo SSH key add, access-token creation, and repo creation forms programmatically — plus the optional GitHub-mirror repo form — with a known-selector TTL and hard fall-back to paste-back on any mismatch. Primary path is tea CLI; this branch only matters when tea is absent and the user opted into browser automation.
 type: template
 stage: 5.5.optional
-expires_at: 2026-05-14
+expires_at: 2026-09-04
 ---
 
-# Phase 5.5 — Playwright automation branch
+# Phase 5.5 — Playwright automation branch (Forgejo)
 
-Opt-in automation layer over Steps 5.5.1 (public key add), 5.5.2 (PAT creation), and 5.5.3 (empty repo create). Drives GitHub's forms via the Playwright MCP server installed at Phase -1, only if the user explicitly opted in at the consent card. Paste-back is always the safe baseline; Playwright is a convenience layer, not a replacement for understanding what's being done.
+Opt-in automation layer over Steps 5.5.1 (public key add), 5.5.2 (token creation), 5.5.3 (repo create), and the optional 5.5.6 (GitHub mirror repo). Drives the **Forgejo** forms (and, for the mirror, GitHub) via the Playwright MCP server installed at Phase -1, only if the user explicitly opted in at the consent card AND `tea` is unavailable (the CLI path is preferred and needs no browser). Paste-back is always the safe baseline.
 
 **Hard rule**: if any selector mismatches at runtime, the skill **immediately** falls back to paste-back for that step. No retry loops, no "close enough" selectors. The paste-back path is the contract.
 
-**Selector snapshot date**: 2026-04-15 — re-verify when GitHub updates the form layout. See `expires_at` in the frontmatter. After that date, the skill refuses to run the Playwright branch until a human re-validates the selectors.
+**Selector snapshot date**: 2026-06-04 — re-verify when Forgejo updates the form layout. See `expires_at` in the frontmatter. After that date, the skill refuses to run the Playwright branch until a human re-validates the selectors.
 
 ## Pre-conditions
 
@@ -21,111 +21,111 @@ Before invoking any Playwright action:
 
 1. `memory/reference/automation-stack.md` lists the Playwright MCP as healthy.
 2. The consent card recorded `Playwright automation opt-in: yes`.
-3. A Chrome profile session is active in the profile chosen at the consent card.
-4. The `expires_at` date in this file's frontmatter is in the future.
+3. `tea` is absent (otherwise use the CLI path — no browser needed).
+4. A Chrome profile session is active in the profile chosen at the consent card.
+5. The `expires_at` date in this file's frontmatter is in the future.
 
 If any pre-condition fails, log the specific failure and fall back to the paste-back template for that step.
 
-## Step 5.5.1 — Add public SSH key via Playwright
+## Step 5.5.1 — Add public SSH key via Playwright (Forgejo)
 
 Target URL:
 
 ```
-https://github.com/settings/ssh/new
+https://git.myconciergerie.fr/user/settings/keys
 ```
 
 Navigation sequence:
 
 1. `browser_navigate` to the URL.
-2. Wait for the form: `browser_wait_for` selector `input[aria-label="Title"]`.
-3. `browser_type` into selector `input[aria-label="Title"]` — value is the SSH title from `ssh-keygen.md` Step 4.
-4. `browser_type` into selector `textarea[aria-label="Key"]` — value is the public key content.
-5. `browser_click` selector `button:has-text("Add SSH key")`.
-6. Wait for redirect to `https://github.com/settings/keys`; selector `a[href="/settings/ssh/new"]` appearing confirms the list page rendered.
-7. Confirm the new key's fingerprint is visible on the list page.
+2. `browser_click` the "Add Key" toggle/button to reveal the form (Forgejo collapses it by default).
+3. `browser_type` into the **Key Name / Title** input — value is the SSH title from `ssh-keygen.md` Step 4.
+4. `browser_type` into the **Content / Key** textarea — value is the public key content.
+5. `browser_click` the **Add Key** submit button.
+6. Wait for the key list to re-render and confirm the new key's fingerprint is visible.
 
-**Fall-back trigger**: any `wait_for` that times out after 10 seconds, or any form submission that does not redirect within 10 seconds. Fall back to `ssh-keygen.md` Step 4 paste-back.
+**Fall-back trigger**: any `wait_for` that times out after 10 seconds, or any submission that does not re-render the list within 10 seconds. Fall back to `ssh-keygen.md` Step 4 paste-back.
 
-## Step 5.5.2 — Create fine-grained PAT via Playwright
+## Step 5.5.2 — Create access token via Playwright (Forgejo)
 
 Target URL:
 
 ```
-https://github.com/settings/personal-access-tokens/new
+https://git.myconciergerie.fr/user/settings/applications
 ```
 
-Navigation sequence (follows the exact field order documented in `pat-walkthrough.md` Step 2):
+Navigation sequence (follows the field order in `pat-walkthrough.md` Step 2):
 
 1. `browser_navigate` to the URL.
-2. `browser_type` into selector `input[aria-label="Token name"]` — the name value.
-3. `browser_type` into selector `textarea[aria-label="Description"]` — the description value.
-4. `browser_click` selector `button[aria-label="Resource owner"]` — opens the dropdown.
-5. `browser_click` selector `li[role="option"]:has-text("{{GITHUB_OWNER}}")` — selects the owner.
-6. `browser_click` selector `input[type="radio"][value="custom"]` for expiration — opens the date picker.
-7. `browser_type` the `{{EXPIRATION_DAYS}}`-forward-dated value into the date input.
-8. `browser_click` selector `input[type="radio"][value="all"]` for Repository access.
-9. For each of the five canonical permissions, click the row's dropdown and select the required level:
-   - Contents → Read and write
-   - Metadata → Read (auto-selected, verify)
-   - Pull requests → Read and write
-   - Workflows → Read and write
-   - Administration → Read and write
-10. `browser_click` selector `button:has-text("Generate token")`.
-11. Wait for the one-time green banner: selector `div[data-testid="token-value"]` or `span.token`.
-12. **Capture the token text** via `browser_evaluate` reading `document.querySelector('[data-testid="token-value"]').textContent`.
+2. `browser_type` into the **Token Name** input — the name value.
+3. In the **Select permissions** section, set the **repository** group to **Read and Write** (`write:repository`); leave all other groups at **No Access**.
+4. Set the **Expiration** to `{{EXPIRATION_DAYS}}` days out.
+5. `browser_click` the **Generate Token** button.
+6. Wait for the one-time token banner at the top of the page and **capture the token text** via `browser_snapshot` immediately after the click (Forgejo shows the token once and loses it on navigation).
 
-**Token capture is the single riskiest Playwright step** — if the selector changes and capture fails, the token is displayed on screen and immediately lost on any navigation. The skill mitigates this by:
+**Token capture is the single riskiest Playwright step.** Mitigation:
 
-- Calling `browser_snapshot` immediately after the "Generate token" click, so the rendered DOM is frozen in the tool result if selector-based capture fails.
-- Attempting three selector variants in order: `[data-testid="token-value"]`, `span.token`, then any `<span>` whose text matches `^github_pat_11[A-Za-z0-9_]+$`.
-- If all three fail, the skill prints the snapshot HTML to the user with a clear instruction: *"Copy the token value from the screenshot above and paste it here — GitHub will not re-display it."*
+- Call `browser_snapshot` immediately after "Generate Token" so the rendered DOM is frozen in the tool result.
+- If selector-based capture fails, print the snapshot to the user: *"Copy the token value from above and paste it here — Forgejo will not re-display it."*
 
-The captured token goes into `.env.local` via the same sink as paste-back (`pat-walkthrough.md` Step 4).
+The captured token goes into `.env.local` as `FORGEJO_TOKEN` via the same sink as paste-back (`pat-walkthrough.md` Step 4), followed by `tea login add` if tea is later available.
 
-**Fall-back trigger**: any selector timeout during Steps 2-10 falls back to `pat-walkthrough.md` paste-back from that step forward. Step 12 has the snapshot safety net described above and does not fall back — once the token is on screen, the only path is to capture it or force the user to re-create.
+**Fall-back trigger**: any selector timeout during Steps 2-5 falls back to `pat-walkthrough.md` paste-back from that step forward. Step 6 has the snapshot safety net and does not fall back — once the token is on screen, the only path is to capture it or force the user to re-create.
 
-## Step 5.5.3 — Create empty repo via Playwright
+## Step 5.5.3 — Create empty repo via Playwright (Forgejo)
 
 Target URL:
+
+```
+https://git.myconciergerie.fr/repo/create
+```
+
+Navigation sequence (follows `empty-repo-create.md` Step 1bis):
+
+1. `browser_navigate` to the URL.
+2. `browser_click` the **Owner** dropdown and select `{{FORGEJO_OWNER}}`.
+3. `browser_type` into the **Repository Name** input — the repo name.
+4. `browser_click` the **Visibility → Private** checkbox (for the Genesis default).
+5. **Do not check any "Initialize Repository" option.** Leave them all unchecked.
+6. `browser_click` the **Create Repository** button.
+7. Wait for redirect to `https://git.myconciergerie.fr/{{FORGEJO_OWNER}}/{{REPO}}`.
+
+**Fall-back trigger**: redirect does not land on the expected URL within 10 seconds. Fall back to `empty-repo-create.md` (tea/curl/web).
+
+## Step 5.5.6 — Create GitHub mirror repo via Playwright (optional)
+
+Only if the mirror was opted in AND the GitHub repo is created via browser (not `gh`). Target URL:
 
 ```
 https://github.com/new
 ```
 
-Navigation sequence (follows `empty-repo-create.md` Step 2):
+1. `browser_navigate` to the URL (in the operator GitHub Chrome profile).
+2. Select Owner = the operator GitHub account.
+3. `browser_type` the repo name.
+4. Select **Private**, leave all "Initialize" boxes unchecked.
+5. `browser_click` **Create repository**, wait for redirect.
 
-1. `browser_navigate` to the URL.
-2. `browser_click` selector `button[aria-label="Owner"]` — opens the Owner dropdown.
-3. `browser_click` selector `li[role="option"]:has-text("{{GITHUB_OWNER}}")`.
-4. `browser_type` into selector `input[aria-label="Repository name"]` — the repo name.
-5. `browser_wait_for` the green availability checkmark: `svg[aria-label="Available"]` appears next to the name field. Time-out 3 seconds.
-6. `browser_type` into selector `input[aria-label="Description (optional)"]` — the description value.
-7. `browser_click` selector `input[type="radio"][value="{{VISIBILITY}}"]`.
-8. **Do not click any "Initialize with" checkbox.** Leave all three unchecked.
-9. `browser_click` selector `button:has-text("Create repository")`.
-10. Wait for redirect to `https://github.com/{{GITHUB_OWNER}}/{{REPO}}`.
-
-**Fall-back trigger**: name-availability check fails OR redirect does not land on the expected URL within 10 seconds. Fall back to `empty-repo-create.md` paste-back.
+The Forgejo push-mirror itself is configured via the Forgejo API (curl) in `SKILL.md` Step 5.5.6 — not via the browser.
 
 ## Known-selector health check
 
-Before any step, the skill runs a cheap selector sanity check by navigating to `https://github.com/settings/ssh/new` and confirming `input[aria-label="Title"]` exists. If it does not, GitHub's UI has changed and the entire Playwright branch is disabled for this session. The skill reports the selector drift in `memory/reference/automation-stack.md` under a `selector_drift_detected_at` field so a future session can update this file.
+Before any step, navigate to `https://git.myconciergerie.fr/user/settings/keys` and confirm the key form toggle exists. If not, Forgejo's UI changed and the entire Playwright branch is disabled for this session. Record the drift in `memory/reference/automation-stack.md` under `selector_drift_detected_at`.
 
 ## Screenshot-on-failure
 
-Every fall-back event triggers `browser_take_screenshot` before handing off. The screenshot is saved to `.claude/docs/superpowers/research/archive/playwright_fallback_{{DATE}}_{{STEP}}.png` for forensic review. This is not for auto-repair — it is for the human who will eventually update the selector map to see exactly what GitHub rendered.
+Every fall-back event triggers `browser_take_screenshot` before handing off, saved to `.claude/docs/superpowers/research/archive/playwright_fallback_{{DATE}}_{{STEP}}.png` for forensic review (not auto-repair).
 
 ## Exit condition
 
-- Either all three steps (5.5.1–5.5.3) executed successfully via Playwright, or
-- Any single step fell back to paste-back and the subsequent steps continued from the paste-back path.
-- The `memory/reference/automation-stack.md` is updated with the Playwright run outcome.
-- Control passes back to the `SKILL.md` main flow, which invokes `three-probe-test.md` regardless of the path taken.
+- Either the opted-in steps executed via Playwright, or any single step fell back to paste-back / tea / curl and subsequent steps continued.
+- `memory/reference/automation-stack.md` updated with the run outcome.
+- Control passes back to `SKILL.md`, which invokes `three-probe-test.md` regardless of path.
 
 ## Anti-Frankenstein
 
-- Do not attempt to auto-repair a broken selector at runtime. One-miss → paste-back, no retry loops.
-- Do not store the PAT token in the Playwright snapshot beyond the single turn where it is captured. Scrub the snapshot from Claude's conversation state as soon as the token is in `.env.local`.
-- Do not expand the Playwright branch to automate the SSH key generation itself (Step 5.5.1 Step 2) — key material must stay local and non-browser.
+- Do not attempt to auto-repair a broken selector at runtime. One-miss → fallback, no retry loops.
+- Do not store any token in the Playwright snapshot beyond the single turn where it is captured. Scrub it as soon as it is in `.env.local`.
+- Do not automate SSH key generation itself — key material stays local and non-browser.
 - Do not re-use form selectors past the `expires_at` date. Re-validate first.
-- Do not add a third fall-back path "just in case" — paste-back is the single fall-back and that simplicity is the whole point.
+- Prefer the `tea` CLI path entirely over this branch whenever tea is present.

@@ -8,6 +8,101 @@ Every version bump includes a **5-axis self-rating block** per R10.3 discipline,
 
 ---
 
+## [2.2.0] — 2026-06-04 — "Forgejo-first Trinity pivot + Opus 4.8 prompt floor (MINOR)"
+
+**Two coordinated enhancements to how Genesis bootstraps + prompts projects.**
+
+**Thread A — Forgejo-first (Trinity SoT).** Genesis now bootstraps projects
+**Forgejo-canonical** (`git.myconciergerie.fr`, SSH port 222), implementing
+`migration-VPS-OVH` ADR-010 D1 (LOCAL → Forgejo [SoT] → fan-out: VPS deploy / OVH
+backup / GitHub mirror). This closes the creation-side Trinity gap: previously every
+Genesis-bootstrapped repo was born GitHub-canonical and needed the manual 2026-05-21
+reroute afterwards. `new-pc-bootstrap.md` had closed the gap for *cloning* existing
+repos; this closes it for *creating* new ones. The `gh` CLI is replaced by the **`tea`
+CLI** (SOTA June 2026, v0.14.x, the official Gitea/Forgejo CLI and 1:1 analog of `gh`),
+with a `tea api` / curl fallback. A Forgejo `write:repository` account token replaces
+the GitHub fine-grained PAT — and because that token *can* create repos (unlike GitHub
+fine-grained PATs), the web-UI repo-create walkthrough collapses into `tea repos create`.
+A **new opt-in Step 5.5.6** wires the GitHub push-mirror (Trinity leg c) on the
+operator's personal GitHub PAT (Contents+Workflows RW, the wave2 lesson). A legacy
+GitHub-canonical fallback path is documented inside each phase file.
+
+**Thread B — Opus 4.8 prompt floor + recurring model-currency discipline.** The
+`promptor` skill model floor moves 4.7 → **4.8** (`claude-opus-4-8`, released
+2026-05-28): cache minimum corrected 4,096 → **1,024 tokens**, **mid-conversation system
+messages** added as a cache-preserving lever, effort default clarified (`high` everywhere
+on 4.8; `xhigh` for coding/agentic), plus 4.8 behaviors (literal instruction-following,
+reasoning-over-tools, fewer default subagents). A **per-invocation model-currency check**
+is embedded in `promptor` so every invocation confirms the latest Opus before generating
+— the primary layer of a triple-filet recurring discipline (companions: a `/schedule`d
+monthly remote routine + a VPS cron polling Anthropic release notes → ntfy, both wired
+separately in `migration-VPS-OVH` + Layer 0).
+
+### Added
+
+- **`skills/phase-5-5-auth-preflight/SKILL.md`** — new **Step 5.5.6** GitHub push-mirror
+  opt-in (Forgejo `push_mirrors` API + operator GH PAT, `sync_on_commit`, 8h interval).
+- **`skills/phase-minus-one`** — `tea` added to `detect.sh`, `gap-report.md`,
+  `install-manifest.yaml` (paste-back install per registry-probe-before-pin; `gh`
+  demoted to `core: false`, mirror-only).
+- **`.claude/docs/superpowers/specs/2026-06-04-v2_2_0-forgejo-first-trinity.md`** — design spec.
+- **`.claude/docs/superpowers/research/sota/2026-06-04_forgejo_programmatic_client_tea_vs_api.md`** — SOTA: tea CLI vs REST API verdict.
+- **`.claude/docs/superpowers/research/sota/2026-06-04_claude_opus_4_8_prompt_optimization.md`** — SOTA: Opus 4.8 particularities + recurring-check discipline.
+
+### Changed
+
+- **`skills/phase-5-5-auth-preflight/`** (all 7 sub-files) — GitHub/`gh`/PAT →
+  Forgejo/`tea`/`write:repository` token; SSH alias `github.com-<slug>` → `forgejo-<slug>`
+  (HostName git.myconciergerie.fr, Port 222); env `GH_TOKEN` → `FORGEJO_TOKEN`; reference
+  file `github_<slug>_account.md` → `forgejo_<slug>_account.md`; three probes retargeted.
+- **`skills/genesis-protocol/phase-3-git-init.md`** — Forgejo SSH alias + remote
+  (`ssh://git@git.myconciergerie.fr:222/...`) + `plugin.json` template + `.env` note.
+- **`skills/genesis-protocol/phase-6-commit-push.md`** — Step 6.0 `gh` active-account
+  pre-flight → `tea` login pre-flight; verify via `tea` / `git ls-remote`; optional
+  `tea releases create`; mirror-aware genesis report.
+- **`skills/genesis-protocol/SKILL.md`** + **`phase-5-5-auth.md`** — 7-phase table,
+  concentrated-privilege map, consent-card fields, paradox-guard B halt, "what this
+  skill does NOT do", and exit conditions all retargeted to Forgejo + opt-in mirror.
+- **`skills/promptor/SKILL.md`** + **`references/template.md`** — Opus 4.8 floor + cache
+  min 1,024 + mid-conversation system messages + per-invocation model-currency check.
+- **`.claude-plugin/plugin.json`** version `2.1.0 → 2.2.0`.
+
+### Verification
+
+- Markdown-only change set. Cross-file consistency verified by grep: no residual
+  `github.com-<slug>` / `gh repo create` / `gh auth` / `GH_TOKEN` outside the
+  intentional opt-in-mirror + documented-fallback contexts. SSH alias scheme, token env
+  var name, and reference-file names identical across phase-3 / phase-5.5 / phase-6.
+- **Live end-to-end dogfood (actually bootstrapping a Forgejo-first project) is the
+  post-merge gate** — it needs a target folder + live Forgejo write token + GitHub PAT,
+  per Genesis's own dogfood-on-first-downstream-run pattern. Not run in this PR.
+
+### Open dette (flagged, not in this PR)
+
+- **Meta-reroute of project-genesis's OWN origin to Forgejo** — the plugin is still
+  GitHub-canonical (`repository: git@github.com-genesis:...`). The plugin that honors
+  the Trinity from creation should itself live on Forgejo. Separate chore.
+- **Layer 0 pépite sync** — `promptor` is a 1:1 mirror of
+  `~/.claude/memory/layer0/pepite_promptor_template_anthropic_prompt_engineering.md`;
+  the 4.8 edits must propagate to that cache (lives in `~/.claude`, separate commit).
+- **genesis-web runtime launch prompt** — Opus 4.8 optimization of the live launch
+  prompt lives in the `genesis-web` repo (separate).
+- **Cross-repo research INDEX pointers** in `migration-VPS-OVH/research/INDEX.md`.
+
+### Self-rating — v2.2.0 (honest post-feat)
+
+| Axis | Projected | Honest | Delta | Notes |
+|---|---|---|---|---|
+| Pain-driven | 9.3 | 9.0 | −0.3 | Closes the real creation-side Trinity gap + the 4.7→4.8 staleness. −0.3 because the *live* dogfood (the proof it actually bootstraps Forgejo-first end-to-end) is deferred to post-merge. |
+| Prose cleanliness | 9.0 | 8.8 | −0.2 | Faithful transposition; some sub-files full-rewritten, some edited — minor tonal seams between the two. |
+| Best-at-date | 9.5 | 9.4 | −0.1 | tea CLI + Forgejo token model + Opus 4.8 levers are all SOTA-cited (June 2026 primary sources). |
+| Self-contained | 9.0 | 8.7 | −0.3 | Fallbacks documented in-file; but the recurring-check companions (cron/schedule) + Layer 0 rule live outside this repo (flagged as dette). |
+| Anti-Frankenstein | 9.2 | 9.0 | −0.2 | No new runtime, no hooks, no parallel codebase; `tea` is the sanctioned tool (not a custom client). −0.2 for the GH-mirror path widening the auth surface (justified by operator opt-in). |
+
+**Average: 8.98/10** (honest, < 10 per anti-Frankenstein inflection rule). Live dogfood is the gate to raise Pain-driven + Self-contained.
+
+---
+
 ## [2.1.0] — 2026-04-20 — "Marketplace validate warning fix + v2.0.0 runtime evidence (MINOR)"
 
 **Small-scope ship closing two v2.0.0 loose ends.** Piste A adds `metadata.description` to `.claude-plugin/marketplace.json` under the key the Claude CLI v2.1.113+ validator expects, closing the last `claude plugin validate` warning that v2.0.0's collateral fix `0f69522` deferred to a follow-up. Piste B captures verbatim runtime evidence for `phase-auth-preflight` Phase 0.0 on a real fresh-project `/genesis-drop-zone` invocation, closing the v1.5.0 → v1.6.x runtime-evidence-gap that the v2.0.0 ship had explicitly flagged as deferred. 4/4 observables PASS on first try, zero drift detected. Bundled R8 hygiene (2 stack entries archived post-TTL) and `.gitignore` extension for local-only Claude Code state.
