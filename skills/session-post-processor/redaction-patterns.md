@@ -168,8 +168,8 @@ test_vectors:
 
 ```
 name: env_local_paste
-regex: (?m)^\s*(GH_TOKEN|GITHUB_TOKEN|API_KEY|SECRET|PRIVATE_KEY|PASSWORD|DB_PASS|DB_PASSWORD|DATABASE_URL|ANTHROPIC_API_KEY|OPENAI_API_KEY|SUPABASE_SERVICE_KEY|STRIPE_SECRET)\s*=\s*.+$
-rationale: If the user pastes the contents of a `.env.local` into a prompt, every value line matches. Redact the **value** only — keep the variable name so the archive still shows that an env was being edited. Uses `(?m)` for per-line anchoring.
+regex: (?m)^\s*(GH_TOKEN|GITHUB_TOKEN|FORGEJO_TOKEN|GH_MIRROR_PAT|API_KEY|SECRET|PRIVATE_KEY|PASSWORD|DB_PASS|DB_PASSWORD|DATABASE_URL|ANTHROPIC_API_KEY|OPENAI_API_KEY|SUPABASE_SERVICE_KEY|STRIPE_SECRET)\s*=\s*.+$
+rationale: If the user pastes the contents of a `.env.local` into a prompt, every value line matches. Redact the **value** only — keep the variable name so the archive still shows that an env was being edited. Uses `(?m)` for per-line anchoring. `FORGEJO_TOKEN` + `GH_MIRROR_PAT` added in v2.2.0 (Forgejo-first bootstrap writes the Forgejo token, and the GitHub mirror PAT if opted in).
 test_vectors:
   match: GH_TOKEN=github_pat_11xxxxxxxxxxxxxxxx
   match:     API_KEY =abcdef

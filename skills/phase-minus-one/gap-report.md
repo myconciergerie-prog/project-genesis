@@ -36,7 +36,8 @@ Layer 3 — Dev essentials (present / missing)
   [{{GIT_MARK}}]  Git                            ({{GIT_NOTE}})
   [{{CODE_MARK}}] VS Code                        ({{CODE_NOTE}})
   [{{CHROME_MARK}}] Google Chrome                ({{CHROME_NOTE}})
-  [{{GH_CLI_MARK}}] GitHub CLI                   ({{GH_CLI_NOTE}})
+  [{{TEA_MARK}}] tea (Forgejo/Gitea CLI)         (primary git-forge client for Phase 5.5 — Forgejo-canonical SoT)
+  [{{GH_CLI_MARK}}] GitHub CLI                   ({{GH_CLI_NOTE}} — only needed for the optional GitHub mirror)
 
 Layer 4 — Automation surface
   [{{CODE_EXT_MARK}}] Claude Code VS Code extension    (doubles as `ide` MCP server)

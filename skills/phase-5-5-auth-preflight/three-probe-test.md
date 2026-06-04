@@ -1,23 +1,27 @@
 <!-- SPDX-License-Identifier: MIT -->
 ---
-name: Phase 5.5.4 three-probe pre-flight test
-description: Canonical three-probe Phase 5.5 exit gate — SSH handshake against the per-project alias, GH_TOKEN gh api user, GH_TOKEN gh api repos/owner/repo — standalone so Phase 5, R1.1 session-open health checks, and downstream skills can reuse it
+name: Phase 5.5.4 three-probe pre-flight test (Forgejo)
+description: Canonical three-probe Phase 5.5 exit gate for the Forgejo-first Trinity — SSH handshake against the per-project alias on port 222, FORGEJO_TOKEN /user identity, FORGEJO_TOKEN /repos/owner/repo — standalone so Phase 6, R1.1 session-open health checks, and downstream skills can reuse it
 type: template
 stage: 5.5.4
+expires_at: 2026-09-04
 ---
 
-# Phase 5.5.4 — Three-probe pre-flight test
+# Phase 5.5.4 — Three-probe pre-flight test (Forgejo)
 
-Three probes, three exit codes, one gate. If any probe fails, the skill does **not** advance to Phase 5; it surfaces a targeted recovery for the failing probe and re-runs `three-probe-test.md` from the top after recovery.
+Three probes, three exit codes, one gate. If any probe fails, the skill does **not** advance to Phase 6 (or the optional 5.5.6 mirror); it surfaces a targeted recovery for the failing probe and re-runs `three-probe-test.md` from the top after recovery.
 
-Why a standalone file: Phase 5 reads these probes as its entry condition, R1.1 session-open checks may re-run them on any future session, and other skills (future `phase-0-kickoff`, future `session-post-processor`) may reuse the probe definitions. Keeping them in one file means one source of truth — `v1_phase_5_5_auth_preflight_learnings.md` Learning 3.
+Why a standalone file: Phase 6 reads these probes as its entry condition, R1.1 session-open checks may re-run them on any future session, and other skills may reuse the probe definitions. One source of truth.
 
 ## Template variables
 
 - `{{PROJECT_SLUG}}` — from the consent card
-- `{{GITHUB_OWNER}}` — from the consent card
+- `{{FORGEJO_OWNER}}` — from the consent card (org or user)
+- `{{FORGEJO_USER}}` — the login the token + SSH key authenticate as
 - `{{REPO}}` — from the consent card
-- `{{HOST_ALIAS}}` — `github.com-{{PROJECT_SLUG}}`
+- `{{HOST_ALIAS}}` — `forgejo-{{PROJECT_SLUG}}`
+
+`TOKEN` below = `$(grep '^FORGEJO_TOKEN=' .env.local | cut -d= -f2-)`.
 
 ## Probe 1 — SSH handshake
 
@@ -27,93 +31,96 @@ Command:
 ssh -T -o StrictHostKeyChecking=accept-new git@{{HOST_ALIAS}}
 ```
 
-Expected: stdout / stderr contains the literal substring `Hi {{GITHUB_OWNER}}! You've successfully authenticated`. Exit code is `1` (non-zero) — GitHub never grants shell access, so SSH closes the connection after auth. Exit code 1 with the correct greeting is **success**.
+Expected: stdout / stderr contains a Forgejo authentication greeting naming `{{FORGEJO_USER}}` (e.g. `Hi there, {{FORGEJO_USER}}!`). Exit code is typically non-zero — Forgejo closes the connection after auth (no shell access). A non-zero exit **with the correct greeting** is success. The exact wording is Forgejo-version-dependent; match on the `{{FORGEJO_USER}}` substring, not GitHub's old "successfully authenticated" sentence.
 
 ### Failure modes
 
 | Symptom | Diagnosis | Recovery |
 |---|---|---|
-| `Permission denied (publickey)` | Public key not added to GitHub, or added to the wrong account | Re-open `https://github.com/settings/ssh/new`, paste the key from `ssh-keygen.md` Step 4 |
-| `Hi someone-else!` | Key is bound to a different GitHub user | Remove the key from the other account, re-add it to `{{GITHUB_OWNER}}` |
-| `Host key verification failed` | `~/.ssh/known_hosts` has a stale entry | `ssh-keygen -R github.com` then re-run the probe |
-| `Could not resolve hostname github.com-{{PROJECT_SLUG}}` | `~/.ssh/config` alias not written | Re-run `ssh-keygen.md` Step 3 |
-| `IdentityFile ~/.ssh/id_ed25519_{{PROJECT_SLUG}} does not exist` | Key file missing | Re-run `ssh-keygen.md` Step 2 |
+| `Permission denied (publickey)` | Public key not added to Forgejo, or wrong account, or missing `Port 222` in the alias | Re-check `~/.ssh/config` (HostName git.myconciergerie.fr + Port 222); re-add the key per `ssh-keygen.md` Step 4 |
+| Greeting names a different user | Key bound to a different Forgejo account | Remove from the other account, re-add to `{{FORGEJO_USER}}` |
+| `Host key verification failed` | stale `~/.ssh/known_hosts` | `ssh-keygen -R "[git.myconciergerie.fr]:222"` then re-run |
+| `Connection refused` / timeout | wrong port (fell back to 22) | Add `Port 222` to the alias (`ssh-keygen.md` Step 3) |
+| `id_ed25519_{{PROJECT_SLUG}} does not exist` | key file missing | Re-run `ssh-keygen.md` Step 2 |
 
-After recovery, re-run **only Probe 1**. Do not re-run Probes 2 and 3 until Probe 1 is green.
+After recovery, re-run **only Probe 1**.
 
-## Probe 2 — PAT user identity
+## Probe 2 — Token user identity
 
-Command:
+Command (tea primary, curl fallback):
 
 ```bash
-GH_TOKEN="$(grep '^GH_TOKEN=' .env.local | cut -d= -f2-)" gh api user --jq .login
+tea --login {{FORGEJO_USER}} api /user | grep -o '"login":"[^"]*"'
+# fallback:
+curl -sf -H "Authorization: token $TOKEN" https://git.myconciergerie.fr/api/v1/user | grep -o '"login":"[^"]*"'
 ```
 
-Expected: exit code 0, stdout is the single line `{{GITHUB_OWNER}}`.
+Expected: `"login":"{{FORGEJO_USER}}"`.
 
 ### Failure modes
 
 | Symptom | Diagnosis | Recovery |
 |---|---|---|
-| `HTTP 401 Bad credentials` | Token mis-copied, truncated, or expired | Re-create the PAT per `pat-walkthrough.md` (GitHub never re-displays a token) |
-| Output is a different login | PAT was created under the wrong Resource owner | Re-create the PAT and pick `{{GITHUB_OWNER}}` in the Resource owner dropdown |
-| `gh: command not found` | `gh` CLI not installed | Surface `/phase-minus-one` to install it and exit |
-| `HTTP 403 Resource not accessible by integration` | PAT lacks Metadata: Read | Re-create the PAT with the full canonical scope list |
-| `.env.local: No such file or directory` | PAT was not persisted | Re-run `pat-walkthrough.md` Step 4 |
+| `401` / empty | Token mis-copied, truncated, or expired | Re-create the token per `pat-walkthrough.md` (Forgejo never re-displays it) |
+| A different login | Token belongs to the wrong account | Re-create under `{{FORGEJO_USER}}` |
+| `tea: command not found` | tea not installed | Use the curl fallback, or surface `/phase-minus-one` to install tea |
+| `.env.local: No such file` | token not persisted | Re-run `pat-walkthrough.md` Step 4 |
 
-After recovery, re-run **only Probe 2**. Do not advance to Probe 3 until Probe 2 is green.
+After recovery, re-run **only Probe 2**.
 
 ## Probe 3 — Repo existence and permissions
 
 Command:
 
 ```bash
-GH_TOKEN="$(grep '^GH_TOKEN=' .env.local | cut -d= -f2-)" gh api repos/{{GITHUB_OWNER}}/{{REPO}} --jq '[.full_name, .default_branch, .private, .permissions.admin] | @tsv'
+tea --login {{FORGEJO_USER}} api /repos/{{FORGEJO_OWNER}}/{{REPO}} \
+  | grep -oE '"(full_name|default_branch|private)":("[^"]*"|true|false)'
+# fallback:
+curl -sf -H "Authorization: token $TOKEN" \
+  "https://git.myconciergerie.fr/api/v1/repos/{{FORGEJO_OWNER}}/{{REPO}}" \
+  | grep -oE '"(full_name|default_branch|private)":("[^"]*"|true|false)'
 ```
 
-Expected: exit code 0, stdout is a single TSV line like:
+Expected (order may vary):
 
 ```
-{{GITHUB_OWNER}}/{{REPO}}	main	true	true
+"full_name":"{{FORGEJO_OWNER}}/{{REPO}}"
+"default_branch":"main"
+"private":true
 ```
-
-(The last two fields are `.private` and `.permissions.admin`. Both should be `true` for a freshly-created private repo owned by the PAT's user.)
 
 ### Failure modes
 
 | Symptom | Diagnosis | Recovery |
 |---|---|---|
-| `HTTP 404 Not Found` | Repo does not exist OR PAT lacks repo-level Contents: Read | Verify repo via Step 3 of `empty-repo-create.md`; if repo exists, re-create PAT with canonical scopes |
-| `HTTP 403 Resource not accessible by personal access token` | PAT scope gap, usually missing Administration: Read | Re-create PAT with full canonical scope list |
-| `.permissions.admin = false` | Repo owned by another user/org and PAT-user only has read | Stop — consent card owner is wrong, start over with the correct owner |
-| `.default_branch` is not `main` | Repo was created with a non-main default | Non-blocking if the user accepts; otherwise change via Settings → Branches |
+| `404` | Repo does not exist OR token lacks repo read | Verify via Step 3 of `empty-repo-create.md`; if it exists, re-check token scope `write:repository` |
+| `403` | Token scope gap (needs `write:repository`) | Re-create token per `pat-walkthrough.md` |
+| `default_branch` not `main` | created with a non-main default | Non-blocking if accepted; else set via repo Settings → Branches |
 
 After recovery, re-run **only Probe 3**.
 
 ## Full-pass helper (three-in-one)
 
-Once each probe passes individually during development, the skill can run all three in sequence from a single command — useful for R1.1 session-open re-verification on a warm project:
-
 ```bash
 set -e
-ssh -T -o StrictHostKeyChecking=accept-new git@{{HOST_ALIAS}} 2>&1 | grep -q "Hi {{GITHUB_OWNER}}!" && echo "SSH=ok" || { echo "SSH=fail"; exit 1; }
-GH_TOKEN_VAL="$(grep '^GH_TOKEN=' .env.local | cut -d= -f2-)"
-GH_TOKEN="$GH_TOKEN_VAL" gh api user --jq .login | grep -q "^{{GITHUB_OWNER}}$" && echo "PAT=ok" || { echo "PAT=fail"; exit 2; }
-GH_TOKEN="$GH_TOKEN_VAL" gh api "repos/{{GITHUB_OWNER}}/{{REPO}}" --jq .full_name | grep -q "^{{GITHUB_OWNER}}/{{REPO}}$" && echo "REPO=ok" || { echo "REPO=fail"; exit 3; }
+TOKEN="$(grep '^FORGEJO_TOKEN=' .env.local | cut -d= -f2-)"
+ssh -T -o StrictHostKeyChecking=accept-new git@{{HOST_ALIAS}} 2>&1 | grep -q "{{FORGEJO_USER}}" && echo "SSH=ok" || { echo "SSH=fail"; exit 1; }
+curl -sf -H "Authorization: token $TOKEN" https://git.myconciergerie.fr/api/v1/user | grep -q "\"login\":\"{{FORGEJO_USER}}\"" && echo "TOKEN=ok" || { echo "TOKEN=fail"; exit 2; }
+curl -sf -H "Authorization: token $TOKEN" "https://git.myconciergerie.fr/api/v1/repos/{{FORGEJO_OWNER}}/{{REPO}}" | grep -q "\"full_name\":\"{{FORGEJO_OWNER}}/{{REPO}}\"" && echo "REPO=ok" || { echo "REPO=fail"; exit 3; }
 echo "ALL=ok"
 ```
 
-Exit codes: `1` = SSH failure, `2` = PAT failure, `3` = repo failure, `0` = all green. R1.1 can grep `ALL=ok` to decide whether the warm-session auth state is healthy.
+Exit codes: `1` = SSH, `2` = token, `3` = repo, `0` = all green. R1.1 can grep `ALL=ok`.
 
 ## Exit condition
 
 - All three probes return their expected output.
 - Full-pass helper prints `ALL=ok` with exit code 0.
-- Control passes to `verification.md` for Step 5.5.5.
+- Control passes to `verification.md` for Step 5.5.5 (then the optional mirror Step 5.5.6).
 
 ## Anti-Frankenstein
 
 - Do not treat a partial green as "good enough". All three probes must be green, in order.
-- Do not advance to Phase 5 if any probe is red, even if the user asks. The gate exists precisely to catch silent-failure state.
-- Do not try to "fix the root cause" by editing `~/.ssh/config` or `.env.local` by hand outside the recovery templates — every recovery points to a specific earlier step of this skill so the state stays auditable.
-- Do not skip Probe 3's `.permissions.admin` check. The whole point of the Administration scope is to surface write-capability early, not at the first failing PATCH later.
+- Do not advance past the gate if any probe is red, even if the user asks.
+- Do not hand-edit `~/.ssh/config` or `.env.local` outside the recovery templates — every recovery points to a specific earlier step so the state stays auditable.
+- Do not probe GitHub here. GitHub is only touched at the optional mirror Step 5.5.6.

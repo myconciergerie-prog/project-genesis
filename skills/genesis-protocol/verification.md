@@ -89,7 +89,7 @@ Runs after the orchestrator's Phase 7 completes. The card confirms the target do
 |---|---|---|
 | 3.a | Git repo initialized | `<target>/.git/` exists, default branch is `main` |
 | 3.b | Per-project SSH key | `~/.ssh/id_ed25519_<slug>` exists, mode 0600 |
-| 3.c | SSH config alias | `~/.ssh/config` contains `Host github.com-<slug>` with `IdentitiesOnly yes` |
+| 3.c | SSH config alias | `~/.ssh/config` contains `Host forgejo-<slug>` with `HostName git.myconciergerie.fr`, `Port 222`, `IdentitiesOnly yes` |
 | 3.d | Git remote configured | `git remote -v` in target shows SSH alias URL |
 | 3.e | `.gitignore` present | `<target>/.gitignore` contains `.env.local` and `id_ed25519_*` entries |
 | 4.a | Master vision | `<target>/memory/master.md` has real content (not the Phase 1 placeholder) |
@@ -102,9 +102,9 @@ Runs after the orchestrator's Phase 7 completes. The card confirms the target do
 | # | Check | Pass condition |
 |---|---|---|
 | 5.5.a | SSH identity reference | `<target>/memory/reference/ssh_<slug>_identity.md` exists |
-| 5.5.b | GitHub account reference | `<target>/memory/reference/github_<slug>_account.md` exists |
-| 5.5.c | PAT in .env.local | `<target>/.env.local` contains `GH_TOKEN=` line |
-| 5.5.d | Three-probe gate | `github_<slug>_account.md` records all three probes as GREEN |
+| 5.5.b | Forgejo account reference | `<target>/memory/reference/forgejo_<slug>_account.md` exists |
+| 5.5.c | Token in .env.local | `<target>/.env.local` contains `FORGEJO_TOKEN=` line (and `GH_MIRROR_PAT=` if mirroring) |
+| 5.5.d | Three-probe gate | `forgejo_<slug>_account.md` records all three probes as GREEN |
 
 **Phase 6 — First commit + tag**
 

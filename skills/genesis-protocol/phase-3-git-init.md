@@ -101,48 +101,51 @@ ssh-keygen -t ed25519 -f "$HOME/.ssh/id_ed25519_<slug>" -C "<slug>-genesis-boots
 Append to `$HOME/.ssh/config` (create the file if missing):
 
 ```
-Host github.com-<slug>
-  HostName github.com
+Host forgejo-<slug>
+  HostName git.myconciergerie.fr
+  Port 222
   User git
   IdentityFile ~/.ssh/id_ed25519_<slug>
   IdentitiesOnly yes
 ```
 
+Genesis bootstraps projects **Forgejo-canonical** (the Trinity source of truth, per `migration-VPS-OVH` ADR-010 D1). The single Forgejo host is `git.myconciergerie.fr` on SSH **port 222**. Per-project SSH identities are preserved — only the host is retargeted from GitHub.
+
 The `IdentityFile` line keeps the `~` form — this block is OpenSSH's own config file, and OpenSSH parses `~` correctly on every supported OS regardless of shell. The `$HOME` vs `~` distinction only matters for shell commands (Step 3.2), not for the content of OpenSSH config files.
 
 **Permissions**: `$HOME/.ssh/config` should be `0600` (owner read/write only). On POSIX systems run `chmod 0600 "$HOME/.ssh/config"`. On Windows, OpenSSH for Windows uses ACLs rather than POSIX mode bits; `chmod` inside git-bash is a no-op. OpenSSH usually auto-fixes inherited permissions on first use, but if `ssh -T` at Step 3.4 fails with a permissions warning, fix ACLs explicitly: `icacls "%USERPROFILE%\.ssh\config" /inheritance:r /grant:r "%USERNAME%:F"` in `cmd`, or the PowerShell equivalent.
 
-The `IdentitiesOnly yes` is non-negotiable — without it, SSH tries every loaded key before reaching the project-specific one, and GitHub refuses the second attempt from the same source IP as a protection against enumeration.
+The `IdentitiesOnly yes` is non-negotiable — without it, SSH tries every loaded key before reaching the project-specific one, and the server may refuse the connection after too many failed key offers. **`Port 222` is equally non-negotiable** — the Forgejo SSH listener is on 222; without the port line SSH falls back to 22 and the connection fails.
 
-**Mode dispatch** (see `SKILL.md § Mode dispatch`): key generation at Step 3.2 and host-alias registration at Step 3.3 are category B security floor — they always involve writing to `~/.ssh/` and always require the user to see and paste the public key. No mode skips these. Step 3.5 remote add is a category C consent gate — `detailed` blocks on `yes`; `semi-auto` and `auto` show a one-line summary (`origin → git@github.com-<slug>:<owner>/<repo>.git`) and proceed.
+**Mode dispatch** (see `SKILL.md § Mode dispatch`): key generation at Step 3.2 and host-alias registration at Step 3.3 are category B security floor — they always involve writing to `~/.ssh/` and always require the user to see and paste the public key. No mode skips these. Step 3.5 remote add is a category C consent gate — `detailed` blocks on `yes`; `semi-auto` and `auto` show a one-line summary (`origin → ssh://git@git.myconciergerie.fr:222/<owner>/<repo>.git`) and proceed.
 
-### Step 3.4 — Add the public key to GitHub (paste-back or Playwright)
+### Step 3.4 — Add the public key to Forgejo (tea, paste-back, or Playwright)
 
-The user pastes the public key into the GitHub web UI at `https://github.com/settings/keys` — or, if Phase -1 installed Playwright MCP and the user opted in at the top-level consent card, the orchestrator drives the form programmatically.
+The key is added to Forgejo at `https://git.myconciergerie.fr/user/settings/keys` (paste-back), or via `tea ... keys add` once Phase 5.5.2 has captured the token, or via Playwright if the user opted in. Phase 3 may defer the actual key-add to Phase 5.5.1 — the only hard requirement at Phase 3 is that the remote URL is configured; the key just needs to be present before the first push at Phase 6.
 
-**Phase 3 does not handle the PAT** — that is Phase 5.5's job. Phase 3 only lands the SSH key, because git init + remote URL configuration needs SSH working. PAT is for the API-side work (repo creation, PR creation).
+**Phase 3 does not handle the token** — that is Phase 5.5's job. Phase 3 only lands the SSH plumbing, because git init + remote URL configuration needs SSH working. The token is for the API-side work (repo creation, PR creation, mirror).
 
 After the key is added, verify with:
 
 ```bash
-ssh -T git@github.com-<slug>
+ssh -T git@forgejo-<slug>
 ```
 
-Expected output: `Hi <username>! You've successfully authenticated, but GitHub does not provide shell access.`
+Expected output: a Forgejo greeting naming the authenticated user (e.g. `Hi there, <username>!`). Exit code is typically non-zero (Forgejo grants no shell) — that is normal.
 
-If the test fails, stop and hand the recovery to the user. Common causes: typo in `~/.ssh/config`, wrong host alias, key not yet propagated on GitHub (wait 30s and retry once), Chrome signed into the wrong profile.
+If the test fails, stop and hand the recovery to the user. Common causes: missing `Port 222` in `~/.ssh/config`, typo in the alias, key not yet added on Forgejo, Chrome signed into the wrong profile.
 
 ### Step 3.5 — Set the git remote
 
 ```bash
-git remote add origin git@github.com-<slug>:<owner>/<repo>.git
+git remote add origin ssh://git@git.myconciergerie.fr:222/<owner>/<repo>.git
 ```
 
-Where `<owner>` and `<repo>` come from `bootstrap_intent.md` (owner defaults to the GitHub owner confirmed in the top-level consent card; repo defaults to the project slug).
+Where `<owner>` and `<repo>` come from `bootstrap_intent.md` (owner defaults to the Forgejo owner — e.g. `alex-myc` or `myconciergerieavelizy-cloud` — confirmed in the top-level consent card; repo defaults to the project slug). The `ssh://…:222/` form encodes the Forgejo SSH port and matches `migration-VPS-OVH/docs/runbooks/new-pc-bootstrap.md`.
 
-**The remote repo does not exist yet on GitHub at this point.** It will be created at Phase 5.5 via the empty repo web-UI walkthrough. Phase 3 only configures the remote URL locally — the first push at Phase 6 is what actually uses it.
+**The remote repo does not exist yet on Forgejo at this point.** It will be created at Phase 5.5 via `tea repos create` (a `write:repository` token can create repos — no web walkthrough needed). Phase 3 only configures the remote URL locally — the first push at Phase 6 is what actually uses it.
 
-Verify with `git remote -v` — should show two lines (`origin fetch` + `origin push`) with the SSH alias URL.
+Verify with `git remote -v` — should show two lines (`origin fetch` + `origin push`) pointing at the Forgejo host on port 222.
 
 ### Step 3.6 — Stage the Phase 1 + Phase 2 scaffold
 
@@ -199,7 +202,7 @@ venv/
 node_modules/
 ```
 
-The `.env.local` line is critical — Phase 5.5 writes `GH_TOKEN=<pat>` to that file, and it must never land in git. The `id_ed25519_*` line is belt-and-braces (SSH keys live in `~/.ssh/`, not in the repo, but a slip of the cp would leak a private key into git otherwise).
+The `.env.local` line is critical — Phase 5.5 writes `FORGEJO_TOKEN=<token>` (and `GH_MIRROR_PAT` if the GitHub mirror is opted in) to that file, and it must never land in git. The `id_ed25519_*` line is belt-and-braces (SSH keys live in `~/.ssh/`, not in the repo, but a slip of the cp would leak a private key into git otherwise).
 
 ## Phase 4 — The flow
 
@@ -244,8 +247,8 @@ Write `CHANGELOG.md` with the v0.1.0 entry:
 - Memory architecture (user / feedback / project / reference / themes / journal / pepites)
 - Research cache with TTL (sota / stack / archive)
 - Rules R1–R10 adapted from Genesis canonical
-- Per-project SSH identity `github.com-<slug>`
-- First GitHub repo: `<owner>/<repo>`
+- Per-project SSH identity `forgejo-<slug>` (git.myconciergerie.fr:222)
+- First Forgejo repo: `<owner>/<repo>` (canonical SoT)
 
 ### Self-rating (5 axes)
 *(filled in at the end of the bootstrap session by the user)*
@@ -273,11 +276,11 @@ Template `.claude-plugin/plugin.json`:
   "version": "0.1.0",
   "description": "<one-line description from bootstrap_intent>",
   "author": {
-    "name": "<github owner>",
-    "url": "https://github.com/<owner>"
+    "name": "<forgejo owner>",
+    "url": "https://git.myconciergerie.fr/<owner>"
   },
-  "homepage": "https://github.com/<owner>/<repo>",
-  "repository": "git@github.com-<slug>:<owner>/<repo>.git",
+  "homepage": "https://git.myconciergerie.fr/<owner>/<repo>",
+  "repository": "ssh://git@git.myconciergerie.fr:222/<owner>/<repo>.git",
   "license": "<license>",
   "keywords": []
 }
@@ -328,8 +331,8 @@ Phase 3 + Phase 4 are complete when:
 - `.git/` exists at the target folder root
 - `git config --local init.defaultBranch` is `main` OR equivalent branch state
 - `~/.ssh/id_ed25519_<slug>` (private) + `.pub` (public) exist with correct permissions (0600 / 0644)
-- `~/.ssh/config` contains the `github.com-<slug>` Host block with `IdentitiesOnly yes`
-- `ssh -T git@github.com-<slug>` returned the green authentication message
+- `~/.ssh/config` contains the `forgejo-<slug>` Host block with `HostName git.myconciergerie.fr`, `Port 222`, `IdentitiesOnly yes`
+- `ssh -T git@forgejo-<slug>` returned the Forgejo greeting (if the key is added at Phase 3; otherwise verified at Phase 5.5.1)
 - `git remote -v` shows the SSH alias URL for origin
 - `.gitignore` exists and covers `.env.local`, SSH keys, `.claude/worktrees/`, OS/editor cruft, Python/Node build artifacts
 - `memory/master.md` has the real vision (not the Phase 1 placeholder)
@@ -342,7 +345,7 @@ Phase 3 + Phase 4 are complete when:
 ## Common failures
 
 - **`ssh -T` fails after pushing the key** — 30s propagation delay, retry once, then stop if still failing
-- **`~/.ssh/config` has conflicting `Host github.com-*` blocks from earlier projects** — do not auto-merge. Ask the user, append the new block, and verify the new alias works
+- **`~/.ssh/config` has conflicting `Host forgejo-*` blocks from earlier projects** — do not auto-merge. Ask the user, append the new block, and verify the new alias works
 - **Target folder is nested inside an existing repo (no `.git/` in target, but `git rev-parse --show-toplevel` returns an outer path)** — stop. Nested-repo bootstraps are structurally unsupported (see Step 3.1). Recommend a sibling directory outside the outer repo. Never `git init` in this case. Friction F30 from 2026-04-17 self-dogfood documents the failure mode — the literal `.git/` check at earlier versions did not catch the worktree-as-subdir case
 - **Target folder contains a stale `.git/`** — stop, ask whether the user wanted to resume a partial bootstrap. Never blow away a `.git/` directory silently
 - **`is-a-plugin: yes` but `plugin.json` already exists in the target folder** — stop, surface the situation, ask the user whether to keep the existing manifest or overwrite

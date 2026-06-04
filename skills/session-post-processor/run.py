@@ -68,7 +68,7 @@ REDACTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "env_local_paste",
         re.compile(
-            r"(?m)^\s*(GH_TOKEN|GITHUB_TOKEN|API_KEY|SECRET|PRIVATE_KEY|PASSWORD"
+            r"(?m)^\s*(GH_TOKEN|GITHUB_TOKEN|FORGEJO_TOKEN|GH_MIRROR_PAT|API_KEY|SECRET|PRIVATE_KEY|PASSWORD"
             r"|DB_PASS|DB_PASSWORD|DATABASE_URL|ANTHROPIC_API_KEY|OPENAI_API_KEY"
             r"|SUPABASE_SERVICE_KEY|STRIPE_SECRET)\s*=\s*.+$"
         ),
