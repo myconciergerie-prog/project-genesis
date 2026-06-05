@@ -1,7 +1,7 @@
 {
   "name": "project-genesis-marketplace",
   "metadata": {
-    "description": "Project Genesis — bootstrap any project from an idea to a GitHub repo via a 7-phase protocol. One OAuth click, zero SSH, zero config files."
+    "description": "Project Genesis — bootstrap any project from an idea to a Forgejo repo (Sainte Trinité: Forgejo-canonical source of truth + opt-in GitHub mirror) via a 7-phase protocol. Conversational drop-zone, per-project SSH + tea CLI, tuned for Claude Opus 4.8."
   },
   "owner": {
     "name": "myconciergerie-prog",
@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "project-genesis",
-      "description": "Bootstrap any project from an idea to a GitHub repo via a 7-phase protocol. One OAuth click, zero SSH, zero config files.",
+      "description": "Bootstrap any project from an idea to a Forgejo repo (Trinity SoT + opt-in GitHub mirror) via a 7-phase protocol. Conversational drop-zone, per-project SSH + tea CLI, Claude Opus 4.8-tuned.",
       "category": "development",
       "source": {
         "source": "url",
